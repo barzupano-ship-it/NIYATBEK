@@ -4,8 +4,13 @@
   "workspaces": [
     "apps/*"
   ],
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "build": "npm run prisma:generate -w @smartpark/api && npm run build -w @smartpark/api && npm run build -w @smartpark/web",
+    "start": "node scripts/render-start.mjs",
     "db:up": "node scripts/postgres.mjs",
     "verify": "node scripts/verify.mjs"
   }
