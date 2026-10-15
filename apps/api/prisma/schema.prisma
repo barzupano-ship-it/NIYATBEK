@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BraceletStatus {
+  READY
+  ACTIVE
+  EXPIRED
+  BLOCKED
+}
+
+enum SessionStatus {
+  ACTIVE
+  COMPLETED
+  EXPIRED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  TRANSFER
+  OTHER
+}
+
+enum SaleKind {
+  TICKET
+  EXTENSION
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         String   @default("ADMIN")
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  activations Session[]          @relation("ActivatedBy")
+  returns     Session[]          @relation("ReturnedBy")
+  extensions  SessionExtension[]
+  sales       Sale[]
+}
+
+model Tariff {
+  id              String     @id @default(cuid())
+  name            String
+  durationMinutes Int?
+  price           Decimal    @db.Decimal(12, 2)
+  isCustom        Boolean    @default(false)
+  active          Boolean    @default(true)
+  sortOrder       Int        @default(0)
+  createdAt       DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(3)
+  bracelets       Bracelet[]
+}
+
+model Bracelet {
+  id                      String         @id @default(cuid())
+  number                  String         @unique
+  uid                     String?        @unique
+  status                  BraceletStatus @default(READY)
+  comment                 String?
+  assignedDurationMinutes Int
+  assignedPrice           Decimal        @db.Decimal(12, 2)
+  tariffId                String?
+  tariff                  Tariff?        @relation(fields: [tariffId], references: [id], onDelete: SetNull)
+  createdAt               DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime       @updatedAt @db.Timestamptz(3)
+  sessions                Session[]
+  sales                   Sale[]
+
+  @@index([status])
+}
+
+model Session {
+  id                     String        @id @default(cuid())
+  braceletId             String
+  bracelet               Bracelet      @relation(fields: [braceletId], references: [id])
+  status                 SessionStatus
+  plannedDurationMinutes Int
+  startedAt              DateTime      @db.Timestamptz(3)
+  endsAt                 DateTime      @db.Timestamptz(3)
+  endedAt                DateTime?     @db.Timestamptz(3)
+  returnedAt             DateTime?     @db.Timestamptz(3)
+  activatedById          String
+  activatedBy            User          @relation("ActivatedBy", fields: [activatedById], references: [id])
+  returnedById           String?
+  returnedBy             User?         @relation("ReturnedBy", fields: [returnedById], references: [id])
+  saleId                 String?       @unique
+  sale                   Sale?         @relation("SessionSale", fields: [saleId], references: [id])
+  extensions             SessionExtension[]
+  createdAt              DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime      @updatedAt @db.Timestamptz(3)
+
+  @@index([braceletId, status])
+  @@index([endsAt])
+  @@index([status])
+}
+
+model SessionExtension {
+  id             String   @id @default(cuid())
+  sessionId      String
+  session        Session  @relation(fields: [sessionId], references: [id])
+  addedMinutes   Int
+  idempotencyKey String   @unique
+  createdById    String
+  createdBy      User     @relation(fields: [createdById], references: [id])
+  previousEndsAt DateTime @db.Timestamptz(3)
+  newEndsAt      DateTime @db.Timestamptz(3)
+  saleId         String?  @unique
+  sale           Sale?    @relation("ExtensionSale", fields: [saleId], references: [id])
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model Sale {
+  id            String        @id @default(cuid())
+  kind          SaleKind
+  amount        Decimal       @db.Decimal(12, 2)
+  paymentMethod PaymentMethod
+  description   String
+  employeeId    String
+  employee      User          @relation(fields: [employeeId], references: [id])
+  braceletId    String?
+  bracelet      Bracelet?     @relation(fields: [braceletId], references: [id])
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  session       Session?      @relation("SessionSale")
+  extension     SessionExtension? @relation("ExtensionSale")
+
+  @@index([braceletId])
+  @@index([createdAt])
+}

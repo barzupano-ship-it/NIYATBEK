@@ -1,0 +1,10 @@
+node_modules
+dist
+.next
+.env
+*.log
+.tools
+data
+apps/api/prisma/*.db
+coverage
+*.tsbuildinfo
