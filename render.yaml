@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: smartpark
+    runtime: node
+    region: oregon
+    plan: free
+    branch: main
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: smartpark-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+
+databases:
+  - name: smartpark-db
+    plan: free
+    region: oregon
+    databaseName: smartpark
+    user: smartpark
+    postgresMajorVersion: "16"
+    ipAllowList: []
