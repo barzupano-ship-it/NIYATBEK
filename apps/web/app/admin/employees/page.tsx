@@ -213,7 +213,7 @@ export default function EmployeesPage() {
         </button>
       </form>
 
-      <div className="card">
+      <div className="card table-scroll">
         <table>
           <thead>
             <tr>

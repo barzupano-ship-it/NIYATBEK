@@ -126,7 +126,7 @@ export default function TariffsPage() {
         <label>Цена задолженности / мин<input type="number" min={0} step="0.01" value={debtPerMinute} onChange={(event) => setDebtPerMinute(event.target.value)} required /></label>
         <button className="primary" type="submit">Добавить тариф</button>
       </form>
-      <div className="card">
+      <div className="card table-scroll">
         <table>
           <thead>
             <tr>

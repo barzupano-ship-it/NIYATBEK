@@ -88,7 +88,7 @@ export default function ActivePage() {
           <option value="EXPIRED">Истёк</option>
         </select>
       </div>
-      <div className="card">
+      <div className="card table-desktop table-scroll">
         <table>
           <thead>
             <tr>
@@ -141,6 +141,62 @@ export default function ActivePage() {
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="visit-cards">
+        {items.length === 0 ? (
+          <div className="card empty">Нет открытых билетов</div>
+        ) : items.map((visit) => (
+          <article
+            key={`m-${visit.id}`}
+            className={`visit-card${visit.status === 'EXPIRED' || visit.remainingSeconds < 0 ? ' row-expired' : ''}`}
+          >
+            <div className="visit-card-top">
+              <div>
+                <strong>{visit.number}</strong>
+                <div>{visit.guestName ?? '—'}</div>
+              </div>
+              <StatusBadge status={visit.status} />
+            </div>
+            <div className="visit-card-meta">
+              <div>
+                <span>Карта</span>
+                <strong>{visit.cardUid ?? '—'}</strong>
+              </div>
+              <div>
+                <span>Тариф</span>
+                <strong>
+                  {formatMinutes(visit.plannedDurationMinutes)}
+                  {visit.extensionMinutes > 0 ? ` +${formatMinutes(visit.extensionMinutes)}` : ''}
+                </strong>
+              </div>
+              <div>
+                <span>Окончание</span>
+                <strong>{formatDateTime(visit.endsAt)}</strong>
+              </div>
+              <div>
+                <span>Таймер</span>
+                <Countdown
+                  endsAt={visit.endsAt}
+                  serverNow={serverNow}
+                  running={visit.status === 'ACTIVE' || visit.status === 'EXPIRED'}
+                  ratePerMinute={visit.ratePerMinute}
+                  onExpire={reload}
+                />
+              </div>
+              <div>
+                <span>Задолженность</span>
+                <DebtCell visit={visit} serverNow={serverNow} />
+              </div>
+            </div>
+            <div className="visit-card-actions">
+              {visit.status !== 'COMPLETED' ? (
+                <button className="tiny primary" onClick={() => setExtendTarget(visit)}>Продлить</button>
+              ) : null}
+              <button className="tiny" onClick={() => setCloseTarget(visit)}>Закрыть</button>
+            </div>
+          </article>
+        ))}
       </div>
       {extendTarget ? (
         <ExtendModal

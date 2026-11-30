@@ -233,7 +233,7 @@ export default function AccountingPage() {
           Только повторные карты
         </label>
       </div>
-      <div className="card">
+      <div className="card table-scroll">
         <table>
           <thead>
             <tr>
