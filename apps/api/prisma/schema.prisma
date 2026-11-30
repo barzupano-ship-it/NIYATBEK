@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
 }
 
 datasource db {
@@ -7,14 +8,7 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum BraceletStatus {
-  READY
-  ACTIVE
-  EXPIRED
-  BLOCKED
-}
-
-enum SessionStatus {
+enum VisitStatus {
   ACTIVE
   COMPLETED
   EXPIRED
@@ -37,76 +31,63 @@ model User {
   email        String   @unique
   name         String
   passwordHash String
-  role         String   @default("ADMIN")
+  role         String   @default("STAFF")
+  active       Boolean  @default(true)
+  permissions  String[] @default([])
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
 
-  activations Session[]          @relation("ActivatedBy")
-  returns     Session[]          @relation("ReturnedBy")
-  extensions  SessionExtension[]
-  sales       Sale[]
+  visitsOpened Visit[]          @relation("OpenedBy")
+  visitsClosed Visit[]          @relation("ClosedBy")
+  extensions   VisitExtension[]
+  sales        Sale[]
 }
 
 model Tariff {
-  id              String     @id @default(cuid())
+  id              String   @id @default(cuid())
   name            String
-  durationMinutes Int?
-  price           Decimal    @db.Decimal(12, 2)
-  isCustom        Boolean    @default(false)
-  active          Boolean    @default(true)
-  sortOrder       Int        @default(0)
-  createdAt       DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime   @updatedAt @db.Timestamptz(3)
-  bracelets       Bracelet[]
+  durationMinutes Decimal? @db.Decimal(12, 4)
+  price           Decimal  @db.Decimal(12, 2)
+  debtPerMinute   Decimal  @default(0) @db.Decimal(12, 4)
+  isCustom        Boolean  @default(false)
+  active          Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+  visits          Visit[]
 }
 
-model Bracelet {
-  id                      String         @id @default(cuid())
-  number                  String         @unique
-  uid                     String?        @unique
-  status                  BraceletStatus @default(READY)
-  comment                 String?
-  assignedDurationMinutes Int
-  assignedPrice           Decimal        @db.Decimal(12, 2)
-  tariffId                String?
-  tariff                  Tariff?        @relation(fields: [tariffId], references: [id], onDelete: SetNull)
-  createdAt               DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt               DateTime       @updatedAt @db.Timestamptz(3)
-  sessions                Session[]
-  sales                   Sale[]
+model Visit {
+  id                     String      @id @default(cuid())
+  number                 String      @unique
+  guestName              String?
+  cardUid                String?
+  status                 VisitStatus @default(ACTIVE)
+  plannedDurationMinutes Decimal     @db.Decimal(12, 4)
+  startedAt              DateTime    @db.Timestamptz(3)
+  endsAt                 DateTime    @db.Timestamptz(3)
+  endedAt                DateTime?   @db.Timestamptz(3)
+  tariffId               String?
+  tariff                 Tariff?     @relation(fields: [tariffId], references: [id], onDelete: SetNull)
+  openedById             String
+  openedBy               User        @relation("OpenedBy", fields: [openedById], references: [id])
+  closedById             String?
+  closedBy               User?       @relation("ClosedBy", fields: [closedById], references: [id])
+  saleId                 String?     @unique
+  sale                   Sale?       @relation("VisitSale", fields: [saleId], references: [id])
+  extensions             VisitExtension[]
+  createdAt              DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime    @updatedAt @db.Timestamptz(3)
 
   @@index([status])
-}
-
-model Session {
-  id                     String        @id @default(cuid())
-  braceletId             String
-  bracelet               Bracelet      @relation(fields: [braceletId], references: [id])
-  status                 SessionStatus
-  plannedDurationMinutes Int
-  startedAt              DateTime      @db.Timestamptz(3)
-  endsAt                 DateTime      @db.Timestamptz(3)
-  endedAt                DateTime?     @db.Timestamptz(3)
-  returnedAt             DateTime?     @db.Timestamptz(3)
-  activatedById          String
-  activatedBy            User          @relation("ActivatedBy", fields: [activatedById], references: [id])
-  returnedById           String?
-  returnedBy             User?         @relation("ReturnedBy", fields: [returnedById], references: [id])
-  saleId                 String?       @unique
-  sale                   Sale?         @relation("SessionSale", fields: [saleId], references: [id])
-  extensions             SessionExtension[]
-  createdAt              DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt              DateTime      @updatedAt @db.Timestamptz(3)
-
-  @@index([braceletId, status])
   @@index([endsAt])
-  @@index([status])
+  @@index([cardUid])
 }
 
-model SessionExtension {
+model VisitExtension {
   id             String   @id @default(cuid())
-  sessionId      String
-  session        Session  @relation(fields: [sessionId], references: [id])
-  addedMinutes   Int
+  visitId        String
+  visit          Visit    @relation(fields: [visitId], references: [id])
+  addedMinutes   Decimal  @db.Decimal(12, 4)
   idempotencyKey String   @unique
   createdById    String
   createdBy      User     @relation(fields: [createdById], references: [id])
@@ -125,12 +106,9 @@ model Sale {
   description   String
   employeeId    String
   employee      User          @relation(fields: [employeeId], references: [id])
-  braceletId    String?
-  bracelet      Bracelet?     @relation(fields: [braceletId], references: [id])
   createdAt     DateTime      @default(now()) @db.Timestamptz(3)
-  session       Session?      @relation("SessionSale")
-  extension     SessionExtension? @relation("ExtensionSale")
+  visit         Visit?        @relation("VisitSale")
+  extension     VisitExtension? @relation("ExtensionSale")
 
-  @@index([braceletId])
   @@index([createdAt])
 }

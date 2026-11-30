@@ -11,6 +11,8 @@
     "dev": "node scripts/dev.mjs",
     "build": "npm run prisma:generate -w @smartpark/api && npm run build -w @smartpark/api && npm run build -w @smartpark/web",
     "start": "node scripts/render-start.mjs",
+    "desktop": "node scripts/desktop.mjs",
+    "desktop:shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/create-shortcut.ps1",
     "db:up": "node scripts/postgres.mjs",
     "verify": "node scripts/verify.mjs"
   }

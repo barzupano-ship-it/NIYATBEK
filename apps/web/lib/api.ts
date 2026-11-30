@@ -1,7 +1,14 @@
 const TOKEN_KEY = 'smartpark_token';
 const USER_KEY = 'smartpark_user';
 
-export type AuthUser = { id: string; email: string; name: string; role: string };
+export type AuthUser = {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  active?: boolean;
+  permissions?: string[];
+};
 
 export function getToken() {
   if (typeof window === 'undefined') return null;

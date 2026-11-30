@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>SmartPark</title>
+    <style>
+      html, body {
+        margin: 0;
+        height: 100%;
+        font-family: "Segoe UI", sans-serif;
+        background: #1e2a32;
+        color: #e7efe9;
+        overflow: hidden;
+        user-select: none;
+      }
+      main {
+        height: 100%;
+        display: grid;
+        place-items: center;
+        text-align: center;
+        padding: 24px;
+      }
+      .mark {
+        width: 64px;
+        height: 64px;
+        border-radius: 16px;
+        display: grid;
+        place-items: center;
+        margin: 0 auto 16px;
+        background: #c96a38;
+        color: white;
+        font-weight: 700;
+        font-size: 22px;
+      }
+      h1 { margin: 0 0 8px; font-size: 28px; }
+      p { margin: 0; color: #b7c4bc; }
+      .bar {
+        width: 220px;
+        height: 4px;
+        margin: 22px auto 0;
+        border-radius: 999px;
+        background: rgba(255,255,255,0.12);
+        overflow: hidden;
+      }
+      .bar span {
+        display: block;
+        height: 100%;
+        width: 40%;
+        background: #c96a38;
+        animation: slide 1.2s ease-in-out infinite;
+      }
+      @keyframes slide {
+        from { transform: translateX(-120%); }
+        to { transform: translateX(280%); }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div>
+        <div class="mark">SP</div>
+        <h1>SmartPark</h1>
+        <p id="status">Запуск программы…</p>
+        <div class="bar"><span></span></div>
+      </div>
+    </main>
+  </body>
+</html>

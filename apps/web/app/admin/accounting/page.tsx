@@ -1,209 +1,295 @@
 'use client';
 
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StatusBadge } from '@/components/StatusBadge';
-import { api } from '@/lib/api';
+import { api, getUser } from '@/lib/api';
 import { formatDateTimeFull, formatMinutes, formatMoney, paymentLabel } from '@/lib/format';
-import { Bracelet, PaymentMethod, Sale } from '@/lib/types';
+import { canAccess } from '@/lib/permissions';
+import { Sale } from '@/lib/types';
 
-type Accounting = { count: number; totalAmount: string; items: Sale[] };
-type KindFilter = '' | 'TICKET' | 'EXTENSION';
+type ReusedCard = { cardUid: string; useCount: number };
 
-const kindLabel: Record<Sale['kind'], string> = {
-  TICKET: 'Билет',
-  EXTENSION: 'Продление',
+type Accounting = {
+  count: number;
+  totalAmount: string;
+  ticketsCount: number;
+  ticketsAmount: string;
+  extensionsCount: number;
+  extensionsAmount: string;
+  cashAmount: string;
+  cardAmount: string;
+  transferAmount: string;
+  cardsCount: number;
+  cardsInSales: number;
+  activeCardsCount: number;
+  reusedCardsCount: number;
+  reusedCards: ReusedCard[];
+  items: Sale[];
 };
 
+function csvEscape(value: string) {
+  if (/[",\n\r]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
+  return value;
+}
+
 export default function AccountingPage() {
+  const user = getUser();
+  const canReset = canAccess(user, 'ACCOUNTING_RESET');
   const [data, setData] = useState<Accounting | null>(null);
-  const [bracelets, setBracelets] = useState<Bracelet[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [amount, setAmount] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
-  const [braceletId, setBraceletId] = useState('');
-  const [description, setDescription] = useState('Продажа билета');
   const [search, setSearch] = useState('');
-  const [kind, setKind] = useState<KindFilter>('');
-  const [payment, setPayment] = useState<PaymentMethod | ''>('');
+  const [kind, setKind] = useState('');
+  const [payment, setPayment] = useState('');
+  const [reuseOnly, setReuseOnly] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [resetting, setResetting] = useState(false);
 
-  async function load() {
-    const [accounting, list] = await Promise.all([
-      api<Accounting>('/api/accounting'),
-      api<{ items: Bracelet[] }>('/api/bracelets'),
-    ]);
-    setData(accounting);
-    setBracelets(list.items);
-  }
-
-  useEffect(() => {
-    load().catch((err: unknown) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'));
+  const load = useCallback(() => {
+    return api<Accounting>('/api/accounting')
+      .then(setData)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'));
   }, []);
 
+  useEffect(() => {
+    void load();
+  }, [load]);
+
   const items = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return (data?.items ?? []).filter((sale) => {
+    if (!data) return [];
+    const q = search.trim().toLowerCase();
+    return data.items.filter((sale) => {
       if (kind && sale.kind !== kind) return false;
       if (payment && sale.paymentMethod !== payment) return false;
-      if (!query) return true;
-      const haystack = [
+      if (reuseOnly && !sale.cardReused) return false;
+      if (!q) return true;
+      const hay = [
         sale.description,
-        sale.braceletNumber,
-        sale.braceletUid,
+        sale.visitNumber,
+        sale.guestName,
+        sale.cardUid,
         sale.employeeName,
         sale.employeeEmail,
-        sale.session?.activatedByName,
-        kindLabel[sale.kind],
-        paymentLabel[sale.paymentMethod],
+        sale.kind,
+        sale.paymentMethod,
+        sale.visit?.openedByName,
       ]
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
-      return haystack.includes(query);
+      return hay.includes(q);
     });
-  }, [data, search, kind, payment]);
+  }, [data, search, kind, payment, reuseOnly]);
 
-  const totals = useMemo(() => {
-    const byPayment: Record<PaymentMethod, number> = { CASH: 0, CARD: 0, TRANSFER: 0, OTHER: 0 };
-    let tickets = 0;
-    let extensions = 0;
-    let ticketSum = 0;
-    let extensionSum = 0;
-    for (const sale of items) {
-      const value = Number(sale.amount);
-      byPayment[sale.paymentMethod] += value;
-      if (sale.kind === 'TICKET') {
-        tickets += 1;
-        ticketSum += value;
-      } else {
-        extensions += 1;
-        extensionSum += value;
+  function downloadTable() {
+    const header = [
+      'Дата',
+      'Операция',
+      'Билет',
+      'Гость',
+      'Карта',
+      'Использований карты',
+      'Повтор',
+      'Сумма',
+      'Оплата',
+      'Сотрудник',
+      'Описание',
+    ];
+    const lines = [
+      header.join(','),
+      ...items.map((sale) =>
+        [
+          formatDateTimeFull(sale.createdAt),
+          sale.kind === 'TICKET' ? 'Билет' : 'Продление',
+          sale.visitNumber ?? '',
+          sale.guestName ?? sale.visit?.guestName ?? '',
+          sale.cardUid ?? sale.visit?.cardUid ?? '',
+          sale.cardUseCount ?? '',
+          sale.cardReused ? 'да' : 'нет',
+          sale.amount,
+          paymentLabel[sale.paymentMethod] ?? sale.paymentMethod,
+          sale.employeeName ?? '',
+          sale.description,
+        ]
+          .map((cell) => csvEscape(String(cell)))
+          .join(','),
+      ),
+    ];
+    if (data?.reusedCards.length) {
+      lines.push('');
+      lines.push('Повторно использованные карты');
+      lines.push(['Номер карты', 'Сколько раз использована'].join(','));
+      for (const card of data.reusedCards) {
+        lines.push([csvEscape(card.cardUid), String(card.useCount)].join(','));
       }
     }
-    const total = Object.values(byPayment).reduce((sum, value) => sum + value, 0);
-    return { byPayment, tickets, extensions, ticketSum, extensionSum, total };
-  }, [items]);
+    const blob = new Blob([`\uFEFF${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    link.href = url;
+    link.download = `smartpark-accounting-${stamp}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setNotice(`Скачано строк: ${items.length}`);
+  }
 
-  async function createSale(event: FormEvent) {
-    event.preventDefault();
+  async function resetAccounting() {
+    const confirmed = window.confirm(
+      'Сбросить бухгалтерию?\n\nБудут удалены все продажи, билеты и продления. Это нельзя отменить.',
+    );
+    if (!confirmed) return;
+    const typed = window.prompt('Для подтверждения введите: СБРОС');
+    if (typed?.trim().toUpperCase() !== 'СБРОС') {
+      setError('Сброс отменён');
+      return;
+    }
+    setResetting(true);
     setError(null);
+    setNotice(null);
     try {
-      await api('/api/sales', {
-        method: 'POST',
-        body: JSON.stringify({
-          amount: Number(amount),
-          paymentMethod,
-          braceletId: braceletId || undefined,
-          description,
-        }),
-      });
-      setAmount('');
+      const result = await api<{ ok: boolean; deleted: { sales: number; visits: number; extensions: number } }>(
+        '/api/accounting/reset',
+        { method: 'POST', body: JSON.stringify({}) },
+      );
+      setNotice(
+        `Бухгалтерия очищена: продаж ${result.deleted.sales}, билетов ${result.deleted.visits}, продлений ${result.deleted.extensions}`,
+      );
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось записать продажу');
+      setError(err instanceof Error ? err.message : 'Не удалось сбросить');
+    } finally {
+      setResetting(false);
     }
   }
 
   return (
-    <section>
+    <section className="ledger">
       <div className="page-head">
         <div>
           <h1>Бухгалтерия</h1>
-          <p>Реальные продажи билетов и оплаченные продления: сумма, сотрудник, браслет и время сессии.</p>
+          <p>Продажи билетов и продлений, повторное использование карт.</p>
+        </div>
+        <div className="page-actions">
+          <button className="ghost" type="button" onClick={downloadTable} disabled={!data || items.length === 0}>
+            Скачать таблицу
+          </button>
+          {canReset ? (
+            <button className="danger" type="button" onClick={() => void resetAccounting()} disabled={resetting || !data}>
+              {resetting ? 'Сброс…' : 'Сброс бухгалтерии'}
+            </button>
+          ) : null}
         </div>
       </div>
       {error ? <div className="banner error">{error}</div> : null}
-      <div className="ledger-stats">
-        <div className="card"><span className="muted">Операций</span><strong>{items.length}</strong></div>
-        <div className="card"><span className="muted">Сумма</span><strong>{formatMoney(totals.total.toFixed(2))}</strong></div>
-        <div className="card"><span className="muted">Билеты · {totals.tickets}</span><strong>{formatMoney(totals.ticketSum.toFixed(2))}</strong></div>
-        <div className="card"><span className="muted">Продления · {totals.extensions}</span><strong>{formatMoney(totals.extensionSum.toFixed(2))}</strong></div>
-        <div className="card"><span className="muted">Наличные</span><strong>{formatMoney(totals.byPayment.CASH.toFixed(2))}</strong></div>
-        <div className="card"><span className="muted">Карта</span><strong>{formatMoney(totals.byPayment.CARD.toFixed(2))}</strong></div>
-        <div className="card"><span className="muted">Перевод</span><strong>{formatMoney(totals.byPayment.TRANSFER.toFixed(2))}</strong></div>
-      </div>
-      <form className="card ledger-form" onSubmit={createSale}>
-        <label>
-          Браслет
-          <select value={braceletId} onChange={(event) => setBraceletId(event.target.value)}>
-            <option value="">Пока не назначен</option>
-            {bracelets.map((bracelet) => <option key={bracelet.id} value={bracelet.id}>{bracelet.number}{bracelet.uid ? ` · ${bracelet.uid}` : ''}</option>)}
-          </select>
-        </label>
-        <label>Сумма<input type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></label>
-        <label>
-          Способ оплаты
-          <select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value as PaymentMethod)}>
-            {Object.entries(paymentLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        <label>Комментарий<input value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-        <button className="primary" type="submit">Записать продажу</button>
-      </form>
+      {notice ? <div className="banner ok">{notice}</div> : null}
+      {data ? (
+        <div className="ledger-stats">
+          <div className="card"><span className="muted">Операций</span><strong>{data.count}</strong></div>
+          <div className="card"><span className="muted">Сумма</span><strong>{formatMoney(data.totalAmount)}</strong></div>
+          <div className="card"><span className="muted">Билеты</span><strong>{formatMoney(data.ticketsAmount)}</strong></div>
+          <div className="card"><span className="muted">Продления</span><strong>{formatMoney(data.extensionsAmount)}</strong></div>
+          <div className="card"><span className="muted">Наличные</span><strong>{formatMoney(data.cashAmount)}</strong></div>
+          <div className="card"><span className="muted">Карта (оплата)</span><strong>{formatMoney(data.cardAmount)}</strong></div>
+          <div className="card"><span className="muted">Количество карт</span><strong>{data.cardsCount}</strong></div>
+          <div className="card"><span className="muted">Повторные карты</span><strong>{data.reusedCardsCount}</strong></div>
+          <div className="card"><span className="muted">Активные карты</span><strong>{data.activeCardsCount}</strong></div>
+        </div>
+      ) : null}
+      {data && data.reusedCards.length > 0 ? (
+        <div className="card" style={{ padding: 16, marginBottom: 16 }}>
+          <strong>Повторно использованные карты</strong>
+          <p className="muted" style={{ margin: '6px 0 12px' }}>Номер карты и сколько раз она уже использовалась.</p>
+          <div className="reused-cards">
+            {data.reusedCards.map((card) => (
+              <button
+                key={card.cardUid}
+                type="button"
+                className="ghost reused-card"
+                onClick={() => {
+                  setSearch(card.cardUid);
+                  setReuseOnly(true);
+                }}
+              >
+                <strong>{card.cardUid}</strong>
+                <span>{card.useCount} раз</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <div className="toolbar">
-        <input placeholder="Поиск: браслет, UID, сотрудник, комментарий" value={search} onChange={(event) => setSearch(event.target.value)} />
-        <select value={kind} onChange={(event) => setKind(event.target.value as KindFilter)}>
+        <input placeholder="Поиск" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <select value={kind} onChange={(event) => setKind(event.target.value)}>
           <option value="">Все операции</option>
-          <option value="TICKET">Билеты</option>
-          <option value="EXTENSION">Продления</option>
+          <option value="TICKET">Билет</option>
+          <option value="EXTENSION">Продление</option>
         </select>
-        <select value={payment} onChange={(event) => setPayment(event.target.value as PaymentMethod | '')}>
-          <option value="">Все способы оплаты</option>
+        <select value={payment} onChange={(event) => setPayment(event.target.value)}>
+          <option value="">Все оплаты</option>
           {Object.entries(paymentLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
+        <label className="toolbar-check">
+          <input type="checkbox" checked={reuseOnly} onChange={(event) => setReuseOnly(event.target.checked)} />
+          Только повторные карты
+        </label>
       </div>
-      <div className="card ledger">
+      <div className="card">
         <table>
           <thead>
             <tr>
-              <th style={{ width: '12%' }}>Дата</th>
-              <th style={{ width: '16%' }}>Операция</th>
-              <th style={{ width: '12%' }}>Браслет</th>
-              <th style={{ width: '28%' }}>Сессия</th>
-              <th style={{ width: '10%' }}>Сумма</th>
-              <th style={{ width: '22%' }}>Сотрудники</th>
+              <th style={{ width: '11%' }}>Дата</th>
+              <th style={{ width: '14%' }}>Операция</th>
+              <th style={{ width: '9%' }}>Билет</th>
+              <th style={{ width: '10%' }}>Гость</th>
+              <th style={{ width: '12%' }}>Карта</th>
+              <th style={{ width: '9%' }}>Исп. карты</th>
+              <th style={{ width: '16%' }}>Визит</th>
+              <th style={{ width: '8%' }}>Сумма</th>
+              <th style={{ width: '11%' }}>Сотрудник</th>
             </tr>
           </thead>
           <tbody>
-            {items.length ? items.map((sale) => (
-              <tr key={sale.id}>
+            {items.length === 0 ? (
+              <tr><td className="empty" colSpan={9}>Продаж пока нет</td></tr>
+            ) : items.map((sale) => (
+              <tr key={sale.id} className={sale.cardReused ? 'row-reused' : undefined}>
                 <td>{formatDateTimeFull(sale.createdAt)}</td>
-                <td>
-                  <div className="stack">
-                    <strong>{kindLabel[sale.kind]}</strong>
-                    <span>{sale.description}</span>
-                    <span className="muted">{paymentLabel[sale.paymentMethod]}</span>
-                  </div>
+                <td className="stack">
+                  <strong>{sale.kind === 'TICKET' ? 'Билет' : 'Продление'}</strong>
+                  <span className="muted">{sale.description}</span>
+                  <span>{paymentLabel[sale.paymentMethod]}</span>
+                </td>
+                <td>{sale.visitNumber ?? '—'}</td>
+                <td>{sale.guestName ?? sale.visit?.guestName ?? '—'}</td>
+                <td className="stack">
+                  <strong>{sale.cardUid ?? sale.visit?.cardUid ?? '—'}</strong>
+                  {sale.cardReused ? <span className="badge EXPIRED">повтор</span> : null}
                 </td>
                 <td>
-                  <div className="stack">
-                    <strong>{sale.braceletNumber ?? 'Не назначен'}</strong>
-                    <span className="muted">UID: {sale.braceletUid ?? 'нет'}</span>
-                  </div>
+                  {sale.cardUid || sale.visit?.cardUid
+                    ? <strong>{sale.cardUseCount ?? 1}×</strong>
+                    : '—'}
                 </td>
-                <td>
-                  {sale.session ? (
-                    <div className="stack">
-                      <span>Начало: {formatDateTimeFull(sale.session.startedAt)}</span>
-                      <span>Окончание: {formatDateTimeFull(sale.session.endsAt)}</span>
-                      <span>
+                <td className="stack">
+                  {sale.visit ? (
+                    <>
+                      <span>{formatDateTimeFull(sale.visit.startedAt)} → {formatDateTimeFull(sale.visit.endsAt)}</span>
+                      <span className="muted">
                         {sale.kind === 'EXTENSION' && sale.extensionMinutes
-                          ? `Продление +${formatMinutes(sale.extensionMinutes)}`
-                          : `Назначено ${formatMinutes(sale.session.plannedDurationMinutes)}`}
+                          ? `+${formatMinutes(sale.extensionMinutes)}`
+                          : formatMinutes(sale.visit.plannedDurationMinutes)}
                       </span>
-                      <StatusBadge status={sale.session.status} />
-                    </div>
-                  ) : <span className="muted">К сессии не привязана</span>}
+                      <StatusBadge status={sale.visit.status} />
+                    </>
+                  ) : '—'}
                 </td>
                 <td><strong>{formatMoney(sale.amount)}</strong></td>
-                <td>
-                  <div className="stack">
-                    <span>Оформил: {sale.employeeName ?? '—'}</span>
-                    {sale.employeeEmail ? <span className="muted">{sale.employeeEmail}</span> : null}
-                    <span>Активировал: {sale.session?.activatedByName ?? '—'}</span>
-                  </div>
+                <td className="stack">
+                  <span>{sale.employeeName ?? '—'}</span>
+                  <span className="muted">{sale.employeeEmail ?? ''}</span>
                 </td>
               </tr>
-            )) : <tr><td className="empty" colSpan={6}>Продаж нет</td></tr>}
+            ))}
           </tbody>
         </table>
       </div>

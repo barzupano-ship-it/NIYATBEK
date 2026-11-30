@@ -2,8 +2,8 @@
 
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, setSession } from '@/lib/api';
-import { AuthUser } from '@/lib/api';
+import { api, setSession, AuthUser } from '@/lib/api';
+import { firstAllowedPath } from '@/lib/permissions';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -22,7 +22,7 @@ export default function LoginPage() {
         body: JSON.stringify({ email, password }),
       });
       setSession(result.accessToken, result.user);
-      router.replace('/admin/bracelets');
+      router.replace(firstAllowedPath(result.user));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось войти');
     } finally {
@@ -37,7 +37,7 @@ export default function LoginPage() {
           <div className="mark">SP</div>
           <div>
             <strong>SmartPark</strong>
-            <small>Панель администратора</small>
+            <small>Касса</small>
           </div>
         </div>
         <h1>Вход</h1>

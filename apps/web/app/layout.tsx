@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'SmartPark',
-  description: 'Управление браслетами SmartPark',
+  description: 'Касса SmartPark',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

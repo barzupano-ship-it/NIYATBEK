@@ -3,6 +3,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from './auth-user';
+import { normalizePermissions } from './permissions';
 
 type JwtPayload = { sub: string };
 
@@ -19,6 +20,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: JwtPayload): Promise<AuthUser> {
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user) throw new UnauthorizedException('Требуется авторизация');
-    return { id: user.id, email: user.email, name: user.name, role: user.role };
+    if (!user.active) throw new UnauthorizedException('Доступ отключён администратором');
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      active: user.active,
+      permissions: normalizePermissions(user.permissions, user.role),
+    };
   }
 }

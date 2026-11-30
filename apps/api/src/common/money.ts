@@ -5,6 +5,10 @@ export function money(value: Prisma.Decimal | number | null | undefined): string
   return new Prisma.Decimal(value).toFixed(2);
 }
 
-export function decimal(value: number): Prisma.Decimal {
-  return new Prisma.Decimal(value).toDecimalPlaces(2);
+export function decimal(value: number, places = 2): Prisma.Decimal {
+  return new Prisma.Decimal(value).toDecimalPlaces(places);
+}
+
+export function decimalDuration(value: number): Prisma.Decimal {
+  return decimal(value, 4);
 }

@@ -6,8 +6,12 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('api');
+  const corsOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:3000,http://127.0.0.1:3000')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
   app.enableCors({
-    origin: (process.env.CORS_ORIGIN ?? 'http://localhost:3000').split(','),
+    origin: corsOrigins.length ? corsOrigins : true,
     credentials: true,
   });
   app.use((_req: Request, res: Response, next: NextFunction) => {

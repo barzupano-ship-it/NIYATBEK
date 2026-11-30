@@ -12,8 +12,8 @@ export class CreateTariffDto {
 
   @IsOptional()
   @Type(() => Number)
-  @IsInt()
-  @Min(1)
+  @IsNumber({ maxDecimalPlaces: 4 })
+  @Min(1 / 60)
   @Max(24 * 60)
   durationMinutes?: number;
 
@@ -21,6 +21,12 @@ export class CreateTariffDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   price!: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 4 })
+  @Min(0)
+  debtPerMinute?: number;
 
   @IsOptional()
   @IsBoolean()

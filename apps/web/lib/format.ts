@@ -8,11 +8,19 @@ export function plural(value: number, one: string, few: string, many: string) {
 }
 
 export function formatMinutes(minutes: number) {
-  if (minutes > 0 && minutes % 60 === 0) {
-    const hours = minutes / 60;
-    return `${hours} ${plural(hours, 'час', 'часа', 'часов')}`;
+  const totalSeconds = Math.round(Number(minutes) * 60);
+  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) {
+    return `${minutes} ${plural(Number(minutes) || 0, 'минута', 'минуты', 'минут')}`;
   }
-  return `${minutes} ${plural(minutes, 'минута', 'минуты', 'минут')}`;
+
+  const hours = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  const parts: string[] = [];
+  if (hours > 0) parts.push(`${hours} ${plural(hours, 'час', 'часа', 'часов')}`);
+  if (mins > 0) parts.push(`${mins} ${plural(mins, 'минута', 'минуты', 'минут')}`);
+  if (secs > 0 || parts.length === 0) parts.push(`${secs} ${plural(secs, 'секунда', 'секунды', 'секунд')}`);
+  return parts.join(' ');
 }
 
 export function formatCountdown(totalSeconds: number) {
@@ -49,10 +57,8 @@ export function formatMoney(value: string) {
 }
 
 export const statusLabel: Record<string, string> = {
-  READY: 'Готов',
   ACTIVE: 'Активен',
   EXPIRED: 'Истёк',
-  BLOCKED: 'Заблокирован',
   COMPLETED: 'Завершён',
 };
 

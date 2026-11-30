@@ -3,4 +3,6 @@ export type AuthUser = {
   email: string;
   name: string;
   role: string;
+  active: boolean;
+  permissions: string[];
 };

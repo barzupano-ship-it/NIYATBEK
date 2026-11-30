@@ -8,3 +8,4 @@ data
 apps/api/prisma/*.db
 coverage
 *.tsbuildinfo
+release

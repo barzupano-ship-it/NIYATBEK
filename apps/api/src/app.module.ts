@@ -2,11 +2,11 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from './auth/auth.module';
-import { BraceletsModule } from './bracelets/bracelets.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SalesModule } from './sales/sales.module';
-import { SessionsModule } from './sessions/sessions.module';
 import { TariffsModule } from './tariffs/tariffs.module';
+import { UsersModule } from './users/users.module';
+import { VisitsModule } from './visits/visits.module';
 
 @Module({
   imports: [
@@ -14,10 +14,10 @@ import { TariffsModule } from './tariffs/tariffs.module';
     ScheduleModule.forRoot(),
     PrismaModule,
     AuthModule,
+    UsersModule,
     TariffsModule,
     SalesModule,
-    SessionsModule,
-    BraceletsModule,
+    VisitsModule,
   ],
 })
 export class AppModule {}

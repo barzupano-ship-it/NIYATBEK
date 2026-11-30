@@ -1,25 +1,32 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
-import { AuthUser } from '../auth/auth-user';
-import { CurrentUser } from '../auth/current-user.decorator';
-import { CreateSaleDto } from './dto/create-sale.dto';
+import { Controller, Get, Post, Query } from '@nestjs/common';
+import { RequirePermissions } from '../auth/permissions.decorator';
 import { SalesService } from './sales.service';
 
 @Controller()
 export class SalesController {
   constructor(private readonly sales: SalesService) {}
 
+  @RequirePermissions('ACCOUNTING')
   @Get('sales')
-  list(@Query('unlinked') unlinked?: string, @Query('braceletId') braceletId?: string) {
-    return this.sales.list(unlinked === 'true', braceletId);
+  list() {
+    return this.sales.list();
   }
 
-  @Post('sales')
-  create(@Body() dto: CreateSaleDto, @CurrentUser() user: AuthUser) {
-    return this.sales.createTicket(dto, user.id);
-  }
-
+  @RequirePermissions('ACCOUNTING')
   @Get('accounting')
   accounting() {
     return this.sales.accounting();
+  }
+
+  @RequirePermissions('ACCOUNTING')
+  @Get('stats')
+  stats(@Query('period') period?: string) {
+    return this.sales.stats(period || 'week');
+  }
+
+  @RequirePermissions('ACCOUNTING_RESET')
+  @Post('accounting/reset')
+  reset() {
+    return this.sales.reset();
   }
 }

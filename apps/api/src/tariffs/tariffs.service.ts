@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Tariff } from '@prisma/client';
-import { decimal, money } from '../common/money';
+import { MIN_DURATION_MINUTES, toNumber } from '../common/duration';
+import { decimal, decimalDuration, money } from '../common/money';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateTariffDto } from './dto/create-tariff.dto';
 import { UpdateTariffDto } from './dto/update-tariff.dto';
@@ -19,11 +20,15 @@ export class TariffsService {
 
   async create(dto: CreateTariffDto) {
     this.assertShape(dto.isCustom, dto.durationMinutes);
+    const debtPerMinute =
+      dto.debtPerMinute ??
+      (!dto.isCustom && dto.durationMinutes ? Number((dto.price / dto.durationMinutes).toFixed(4)) : 0);
     const created = await this.prisma.tariff.create({
       data: {
         name: dto.name.trim(),
-        durationMinutes: dto.isCustom ? null : dto.durationMinutes ?? null,
+        durationMinutes: dto.isCustom ? null : decimalDuration(dto.durationMinutes!),
         price: decimal(dto.price),
+        debtPerMinute: decimal(debtPerMinute, 4),
         isCustom: dto.isCustom,
         active: dto.active ?? true,
         sortOrder: dto.sortOrder ?? 0,
@@ -36,20 +41,29 @@ export class TariffsService {
     const current = await this.prisma.tariff.findUnique({ where: { id } });
     if (!current) throw new NotFoundException('Тариф не найден');
     const isCustom = dto.isCustom ?? current.isCustom;
-    const durationMinutes = dto.durationMinutes === undefined ? current.durationMinutes ?? undefined : dto.durationMinutes;
+    const durationMinutes =
+      dto.durationMinutes === undefined ? toNumber(current.durationMinutes) : dto.durationMinutes;
     this.assertShape(isCustom, isCustom ? undefined : durationMinutes);
     const updated = await this.prisma.tariff.update({
       where: { id },
       data: {
         name: dto.name?.trim(),
         isCustom,
-        durationMinutes: isCustom ? null : durationMinutes,
+        durationMinutes: isCustom ? null : decimalDuration(durationMinutes!),
         price: dto.price === undefined ? undefined : decimal(dto.price),
+        debtPerMinute: dto.debtPerMinute === undefined ? undefined : decimal(dto.debtPerMinute, 4),
         active: dto.active,
         sortOrder: dto.sortOrder,
       },
     });
     return this.present(updated);
+  }
+
+  async remove(id: string) {
+    const current = await this.prisma.tariff.findUnique({ where: { id } });
+    if (!current) throw new NotFoundException('Тариф не найден');
+    await this.prisma.tariff.delete({ where: { id } });
+    return { ok: true, id };
   }
 
   async resolveAssignment(tariffId: string, customDurationMinutes?: number, customPrice?: number) {
@@ -58,7 +72,7 @@ export class TariffsService {
       throw new BadRequestException('Выберите действующий тариф');
     }
     if (tariff.isCustom) {
-      if (!customDurationMinutes || customDurationMinutes < 1) {
+      if (!customDurationMinutes || customDurationMinutes < MIN_DURATION_MINUTES) {
         throw new BadRequestException('Укажите продолжительность');
       }
       const price = customPrice ?? Number(tariff.price);
@@ -69,18 +83,20 @@ export class TariffsService {
         assignedPrice: decimal(price),
       };
     }
-    if (!tariff.durationMinutes || tariff.durationMinutes < 1) {
+    const duration = toNumber(tariff.durationMinutes);
+    if (!Number.isFinite(duration) || duration < MIN_DURATION_MINUTES) {
       throw new BadRequestException('У тарифа не задана продолжительность');
     }
     return {
       tariff,
-      assignedDurationMinutes: tariff.durationMinutes,
+      assignedDurationMinutes: duration,
       assignedPrice: tariff.price,
     };
   }
 
-  private assertShape(isCustom: boolean, durationMinutes?: number) {
-    if (!isCustom && (!durationMinutes || durationMinutes < 1)) {
+  private assertShape(isCustom: boolean, durationMinutes?: number | null) {
+    const value = toNumber(durationMinutes);
+    if (!isCustom && (!Number.isFinite(value) || value < MIN_DURATION_MINUTES)) {
       throw new BadRequestException('Укажите продолжительность тарифа');
     }
   }
@@ -89,8 +105,9 @@ export class TariffsService {
     return {
       id: tariff.id,
       name: tariff.name,
-      durationMinutes: tariff.durationMinutes,
+      durationMinutes: tariff.durationMinutes == null ? null : toNumber(tariff.durationMinutes),
       price: money(tariff.price) as string,
+      debtPerMinute: String(Number(toNumber(tariff.debtPerMinute).toFixed(4))),
       isCustom: tariff.isCustom,
       active: tariff.active,
       sortOrder: tariff.sortOrder,

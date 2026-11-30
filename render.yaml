@@ -5,6 +5,7 @@ services:
     region: oregon
     plan: free
     branch: main
+    healthCheckPath: /api/health
     buildCommand: npm install --include=dev && npm run build
     startCommand: npm start
     envVars:

@@ -1,4 +1,4 @@
-export type BraceletStatus = 'READY' | 'ACTIVE' | 'EXPIRED' | 'BLOCKED';
+export type VisitStatus = 'ACTIVE' | 'COMPLETED' | 'EXPIRED';
 export type PaymentMethod = 'CASH' | 'CARD' | 'TRANSFER' | 'OTHER';
 
 export type Tariff = {
@@ -6,6 +6,7 @@ export type Tariff = {
   name: string;
   durationMinutes: number | null;
   price: string;
+  debtPerMinute: string;
   isCustom: boolean;
   active: boolean;
   sortOrder: number;
@@ -20,42 +21,61 @@ export type Sale = {
   employeeId: string;
   employeeName: string | null;
   employeeEmail?: string | null;
-  braceletId?: string | null;
-  braceletNumber?: string | null;
-  braceletUid?: string | null;
-  sessionId?: string | null;
+  visitId?: string | null;
+  visitNumber?: string | null;
+  guestName?: string | null;
+  cardUid?: string | null;
+  cardUseCount?: number;
+  cardReused?: boolean;
   extensionId?: string | null;
   extensionMinutes?: number | null;
   createdAt: string;
-  session?: {
+  visit?: {
     id: string;
-    status: 'ACTIVE' | 'COMPLETED' | 'EXPIRED';
+    number: string;
+    guestName?: string | null;
+    cardUid?: string | null;
+    status: VisitStatus;
     plannedDurationMinutes: number;
     startedAt: string;
     endsAt: string;
     endedAt: string | null;
-    returnedAt: string | null;
-    activatedByName: string | null;
+    openedByName: string | null;
   } | null;
 };
 
-export type SessionView = {
+export type VisitView = {
   id: string;
-  braceletId: string;
   number: string;
-  uid: string | null;
-  status: BraceletStatus;
-  sessionStatus: 'ACTIVE' | 'COMPLETED' | 'EXPIRED';
+  guestName: string | null;
+  cardUid: string | null;
+  status: VisitStatus;
   plannedDurationMinutes: number;
   extensionMinutes: number;
   startedAt: string;
   endsAt: string;
   endedAt: string | null;
-  returnedAt: string | null;
   remainingSeconds: number;
-  activatedBy: { id: string; name: string };
-  returnedBy: { id: string; name: string } | null;
-  sale: Sale | null;
+  overdueSeconds: number;
+  ratePerMinute: string | null;
+  debtAmount: string;
+  tariff: {
+    id: string;
+    name: string;
+    durationMinutes: number | null;
+    price: string;
+    debtPerMinute: string;
+  } | null;
+  openedBy: { id: string; name: string };
+  closedBy: { id: string; name: string } | null;
+  sale: {
+    id: string;
+    kind: 'TICKET' | 'EXTENSION';
+    amount: string;
+    paymentMethod: PaymentMethod;
+    description: string;
+    createdAt: string;
+  } | null;
   extensions: Array<{
     id: string;
     addedMinutes: number;
@@ -63,30 +83,12 @@ export type SessionView = {
     newEndsAt: string;
     createdAt: string;
     createdBy: { id: string; name: string };
-    sale: Sale | null;
+    sale: {
+      id: string;
+      amount: string;
+      paymentMethod: PaymentMethod;
+      description: string;
+      createdAt: string;
+    } | null;
   }>;
-};
-
-export type Bracelet = {
-  id: string;
-  number: string;
-  uid: string | null;
-  status: BraceletStatus;
-  comment: string | null;
-  assignedDurationMinutes: number;
-  assignedPrice: string;
-  tariff: {
-    id: string;
-    name: string;
-    durationMinutes: number | null;
-    price: string;
-    isCustom: boolean;
-  } | null;
-  activeSession: SessionView | null;
-  createdAt: string;
-};
-
-export type BraceletDetails = Bracelet & {
-  serverNow: string;
-  history: SessionView[];
 };
