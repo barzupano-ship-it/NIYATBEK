@@ -26,26 +26,37 @@ const tariffs: Array<{
 ];
 
 async function main() {
-  const passwordHash = await bcrypt.hash('admin123', 10);
+  const adminEmail = 'niyatbek86-86@mail.ru';
+  const passwordHash = await bcrypt.hash('niyatbek86-202627', 10);
   const adminPermissions = ['SELL', 'ACTIVE', 'TARIFFS', 'ACCOUNTING', 'ACCOUNTING_RESET', 'EMPLOYEES'];
-  await prisma.user.upsert({
-    where: { email: 'admin@smartpark.local' },
-    update: {
-      name: 'Администратор',
-      role: 'ADMIN',
-      active: true,
-      permissions: adminPermissions,
-      // Do not overwrite password on every deploy/restart.
-    },
-    create: {
-      email: 'admin@smartpark.local',
-      name: 'Администратор',
-      passwordHash,
-      role: 'ADMIN',
-      active: true,
-      permissions: adminPermissions,
-    },
-  });
+  const adminData = {
+    email: adminEmail,
+    name: 'Администратор',
+    passwordHash,
+    role: 'ADMIN' as const,
+    active: true,
+    permissions: adminPermissions,
+  };
+
+  const legacy = await prisma.user.findUnique({ where: { email: 'admin@smartpark.local' } });
+  if (legacy) {
+    await prisma.user.update({
+      where: { id: legacy.id },
+      data: adminData,
+    });
+  } else {
+    await prisma.user.upsert({
+      where: { email: adminEmail },
+      update: {
+        name: adminData.name,
+        passwordHash: adminData.passwordHash,
+        role: adminData.role,
+        active: adminData.active,
+        permissions: adminData.permissions,
+      },
+      create: adminData,
+    });
+  }
 
   for (const tariff of tariffs) {
     const existing = await prisma.tariff.findFirst({ where: { name: tariff.name } });

@@ -7,7 +7,7 @@ import { firstAllowedPath } from '@/lib/permissions';
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState('admin@smartpark.local');
+  const [email, setEmail] = useState('niyatbek86-86@mail.ru');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -53,7 +53,7 @@ export default function LoginPage() {
         <button className="primary" disabled={pending} type="submit">
           {pending ? 'Входим…' : 'Войти'}
         </button>
-        <p className="note">Локальный администратор: admin@smartpark.local / admin123</p>
+        <p className="note">Администратор: niyatbek86-86@mail.ru</p>
       </form>
     </main>
   );

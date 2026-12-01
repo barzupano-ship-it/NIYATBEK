@@ -131,7 +131,7 @@ function createMenu() {
               type: 'info',
               title: 'SmartPark',
               message: 'SmartPark',
-              detail: 'Касса билетов SmartPark. Локальный вход: admin@smartpark.local / admin123',
+              detail: 'Касса билетов SmartPark. Вход: niyatbek86-86@mail.ru',
             });
           },
         },

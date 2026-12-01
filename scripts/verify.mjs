@@ -22,7 +22,7 @@ async function main() {
 
   const login = await api('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'admin@smartpark.local', password: 'admin123' }),
+    body: JSON.stringify({ email: 'niyatbek86-86@mail.ru', password: 'niyatbek86-202627' }),
   });
   assert(login.status === 201 || login.status === 200, `login failed ${login.status}`);
   const token = login.data.accessToken;
