@@ -46,6 +46,15 @@ const periods = [
   { value: 'all', label: 'Всё время' },
 ] as const;
 
+function csvEscape(value: string) {
+  if (/[",\n\r]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
+  return value;
+}
+
+function csvRow(cells: Array<string | number | null | undefined>) {
+  return cells.map((cell) => csvEscape(String(cell ?? ''))).join(',');
+}
+
 function BarList({
   items,
   valueKey,
@@ -142,6 +151,83 @@ export default function StatsPage() {
     }));
   }, [data]);
 
+  const periodLabel = periods.find((item) => item.value === period)?.label ?? period;
+
+  function downloadTable() {
+    if (!data) return;
+    const lines: string[] = [];
+
+    lines.push(csvRow(['Раздел', 'Показатель', 'Значение']));
+    lines.push(csvRow(['Период', periodLabel, '']));
+    lines.push(csvRow(['Сводка', 'Выручка', data.summary.totalAmount]));
+    lines.push(csvRow(['Сводка', 'Операций', data.summary.operations]));
+    lines.push(csvRow(['Сводка', 'Билеты', data.summary.ticketsCount]));
+    lines.push(csvRow(['Сводка', 'Сумма билетов', data.summary.ticketsAmount]));
+    lines.push(csvRow(['Сводка', 'Продления', data.summary.extensionsCount]));
+    lines.push(csvRow(['Сводка', 'Сумма продлений', data.summary.extensionsAmount]));
+    lines.push(csvRow(['Сводка', 'Средний чек', data.summary.averageCheck]));
+    lines.push(csvRow(['Сводка', 'Наличные', data.summary.cashAmount]));
+    lines.push(csvRow(['Сводка', 'Карта', data.summary.cardAmount]));
+    lines.push(csvRow(['Сводка', 'Перевод', data.summary.transferAmount]));
+    lines.push(csvRow(['Сводка', 'Другое', data.summary.otherAmount]));
+    lines.push(csvRow(['Визиты', 'Открыто за период', data.visits.opened]));
+    lines.push(csvRow(['Визиты', 'Активны сейчас', data.visits.active]));
+    lines.push(csvRow(['Визиты', 'Истекли сейчас', data.visits.expired]));
+    lines.push(csvRow(['Визиты', 'Закрыты', data.visits.completed]));
+    lines.push(csvRow(['Карты', 'Уникальных', data.cards.unique]));
+    lines.push(csvRow(['Карты', 'Повторных', data.cards.reused]));
+
+    lines.push('');
+    lines.push(csvRow(['Выручка по дням', 'Дата', 'Операций', 'Сумма']));
+    if (data.daily.length === 0) {
+      lines.push(csvRow(['Выручка по дням', 'нет данных', '', '']));
+    } else {
+      for (const day of data.daily) {
+        lines.push(csvRow(['Выручка по дням', day.date, day.count, day.amount]));
+      }
+    }
+
+    lines.push('');
+    lines.push(csvRow(['Тарифы', 'Название', 'Билетов', 'Сумма']));
+    if (data.topTariffs.length === 0) {
+      lines.push(csvRow(['Тарифы', 'нет данных', '', '']));
+    } else {
+      for (const tariff of data.topTariffs) {
+        lines.push(csvRow(['Тарифы', tariff.name, tariff.tickets, tariff.amount]));
+      }
+    }
+
+    lines.push('');
+    lines.push(csvRow(['Сотрудники', 'Имя', 'Операций', 'Сумма']));
+    if (data.topEmployees.length === 0) {
+      lines.push(csvRow(['Сотрудники', 'нет данных', '', '']));
+    } else {
+      for (const employee of data.topEmployees) {
+        lines.push(csvRow(['Сотрудники', employee.name, employee.operations, employee.amount]));
+      }
+    }
+
+    lines.push('');
+    lines.push(csvRow(['Повторные карты', 'Номер карты', 'Использований']));
+    if (data.cards.top.length === 0) {
+      lines.push(csvRow(['Повторные карты', 'нет данных', '']));
+    } else {
+      for (const card of data.cards.top) {
+        lines.push(csvRow(['Повторные карты', card.cardUid, card.useCount]));
+      }
+    }
+
+    const blob = new Blob([`\uFEFF${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    link.href = url;
+    link.download = `smartpark-stats-${period}-${stamp}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setNotice(`Таблица статистики скачана (${periodLabel})`);
+  }
+
   if (!canAccess(user, 'ACCOUNTING')) return null;
 
   return (
@@ -164,6 +250,9 @@ export default function StatsPage() {
               </button>
             ))}
           </div>
+          <button className="ghost" type="button" onClick={downloadTable} disabled={!data}>
+            Скачать таблицу
+          </button>
           {canReset ? (
             <button className="danger" type="button" onClick={() => void resetStats()} disabled={resetting || !data}>
               {resetting ? 'Сброс…' : 'Сброс статистики'}
